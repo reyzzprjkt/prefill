@@ -1,0 +1,63 @@
+# Low-Level Design (LLD) `[PROPOSED]`
+
+## Module Layout (`crates/ruy/src/`)
+
+Each module has one clear job and a soft cap of ~300 lines per file (no monolithic `engine.rs`).
+
+```text
+crates/ruy/src/
+├── main.rs              # CLI arg parsing, mode dispatch (headless vs tui)
+├── config.rs            # Env / ~/.config/ruy/.env loading, provider presets
+├── types.rs             # Core domain types: Message, ContentBlock, ToolCall, TokenUsage
+├── provider/
+│   ├── mod.rs           # Provider enum (Anthropic | OpenAiCompat) + StreamEvent
+│   ├── anthropic.rs     # Native /v1/messages SSE parser + prompt-cache breakpoints
+│   └── openai.rs        # OpenAI-compatible /v1/chat/completions SSE parser
+├── tools/
+│   ├── mod.rs           # Tool enum + dispatch + parallel read / serial write scheduler
+│   ├── sandbox.rs       # Workspace path canonicalization & boundary enforcement
+│   ├── files.rs         # read_file, write_file (atomic), edit_file (fuzzy/exact + diff)
+│   ├── search.rs        # search (rg subprocess with fallback) & list_dir
+│   └── bash.rs          # Shell execution, streaming output, head+tail truncation, pgkill
+├── engine/
+│   ├── mod.rs           # AgentLoop driver + mpsc channel wiring
+│   ├── state.rs         # Explicit AgentState machine & transitions
+│   ├── compaction.rs    # Prefix-preserving context pruning & compaction
+│   ├── budget.rs        # Turn/token/time limits & repeated-error loop breaker
+│   └── permissions.rs   # Risk classifier (ReadOnly / Write / Destructive)
+├── session.rs           # Append-only JSONL session log & resume
+├── metrics.rs           # Turn/run telemetry (TTFT, tokens, cache hit %, tool errors)
+├── headless.rs          # Phase 1: --prompt, --json, exit codes
+└── tui/                 # Phase 2 (added only after headless passes benchmarks)
+```
+
+## Agent State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Streaming: UserCommand::Prompt
+    Streaming --> AwaitingApproval: ToolCall needs confirmation (interactive)
+    Streaming --> RunningTools: ToolCalls auto-approved
+    Streaming --> Idle: Final text response (no tool calls)
+    AwaitingApproval --> RunningTools: Approved
+    AwaitingApproval --> Streaming: Denied (inject denial ToolResult)
+    RunningTools --> Compacting: Context exceeds threshold
+    RunningTools --> Streaming: ToolResults appended
+    Compacting --> Streaming: History compacted
+    Streaming --> Failed: Unrecoverable API / budget error
+    RunningTools --> Idle: UserCommand::Cancel
+    Failed --> Idle: Reset / Exit
+```
+
+## Core Invariants ("Must Always Hold")
+1. **Valid message alternation:** Every `ToolCall` emitted by the assistant has a matching `ToolResult` with the same `id` before the next LLM request (even on cancellation or error).
+2. **Prompt-cache prefix stability:** The system prompt, tool definitions, and already-sent history prefix are never mutated mid-session unless compaction explicitly triggers.
+3. **Bounded tool output:** No single tool result can blow up context; large outputs are truncated with head+tail preservation and byte/line counts.
+4. **No orphan processes:** Cancelling a turn or timing out `bash` kills the entire child process group, not just the parent shell PID.
+5. **Zero-panic runtime:** Library/domain code returns `Result<T, RuyError>` — no `.unwrap()` / `.expect()` on untrusted model output, JSON, or I/O.
+
+## Primary Testing Seams
+- `Provider` is an `enum` with a `Mock(MockProvider)` variant in `#[cfg(test)]` — zero network needed to test streaming, tool reassembly, retries, and loop breaking.
+- `tools::sandbox` and `tools::files` test against temporary directories (`tempfile`).
+- `engine::compaction` and `engine::budget` are pure functions over `Vec<Message>` and counters.
