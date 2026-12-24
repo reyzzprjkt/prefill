@@ -106,6 +106,19 @@ async fn recv_command(
     }
 }
 
+async fn wait_for_cancel(cmd_rx: &mut Option<&mut mpsc::Receiver<UserCommand>>) {
+    let Some(rx) = cmd_rx.as_mut() else {
+        std::future::pending::<()>().await;
+        return;
+    };
+    while let Some(cmd) = rx.recv().await {
+        if matches!(cmd, UserCommand::Cancel) {
+            return;
+        }
+    }
+    std::future::pending::<()>().await;
+}
+
 pub(super) async fn resolve_and_run_tools(
     tools: &ToolRunner,
     calls: &[ToolCall],
@@ -159,9 +172,22 @@ pub(super) async fn resolve_and_run_tools(
 
     if !approved_calls.is_empty() {
         emit_state(state, AgentState::RunningTools, event_tx).await;
-        let batch_outputs = tools.execute_batch(&approved_calls).await;
-        for (orig_idx, out) in approved_indices.into_iter().zip(batch_outputs) {
-            slots[orig_idx] = Some((out, true));
+        let batch_result = tokio::select! {
+            outputs = tools.execute_batch(&approved_calls) => Some(outputs),
+            _ = wait_for_cancel(cmd_rx) => None,
+        };
+        match batch_result {
+            Some(batch_outputs) => {
+                for (orig_idx, out) in approved_indices.into_iter().zip(batch_outputs) {
+                    slots[orig_idx] = Some((out, true));
+                }
+            }
+            None => {
+                cancelled = true;
+                for (orig_idx, call) in approved_indices.into_iter().zip(&approved_calls) {
+                    slots[orig_idx] = Some((ToolOutput::err(&call.id, "cancelled by user"), false));
+                }
+            }
         }
     }
 

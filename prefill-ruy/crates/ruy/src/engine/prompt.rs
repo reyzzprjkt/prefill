@@ -7,7 +7,7 @@ pub fn system_prompt(workspace_root: &Path) -> String {
          Workflow:\n\
          - Inspect first with `list_dir`, `search`, and `read_file`.\n\
          - Make minimal, surgical changes with `edit_file` (use `write_file` only for new files or full rewrites).\n\
-         - Verify edits with `bash` (tests, checks, or build) before finishing.\n\
+         - Verify edits with `bash` when the local test/build env works; if deps are missing, do not install packages or search the system—verify syntax/logic directly and finish.\n\
          - Stay strictly inside the workspace and never fabricate tool output.\n\
          - End with a brief, factual summary of what changed and how you verified it.",
         workspace_root.display()

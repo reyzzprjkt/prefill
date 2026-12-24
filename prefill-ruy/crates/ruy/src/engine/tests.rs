@@ -245,3 +245,59 @@ async fn max_turns_exhaustion_stops_cleanly() {
     assert_eq!(summary.metrics.turns, 2);
     assert_eq!(summary.metrics.stop_reason, "max_turns");
 }
+
+#[tokio::test]
+async fn cancel_during_running_bash_tool_stops_promptly_and_pairs_tool_result() {
+    use std::time::{Duration, Instant};
+
+    let dir = tempdir().unwrap();
+    let provider = Provider::Mock(MockProvider::new(vec![Ok(tool_turn(
+        "b1",
+        "bash",
+        json!({ "command": "sleep 30" }),
+    ))]));
+    let runner = ToolRunner::new(WorkspaceRoot::new(dir.path()).unwrap());
+    let mut engine = AgentEngine::new(provider, runner, dir.path(), EngineConfig::default());
+
+    let (cmd_tx, mut cmd_rx) = mpsc::channel(8);
+    let (ev_tx, mut ev_rx) = mpsc::channel(32);
+
+    let canceller = tokio::spawn(async move {
+        while let Some(ev) = ev_rx.recv().await {
+            if matches!(ev, AgentEvent::StateChanged(AgentState::RunningTools)) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                let _ = cmd_tx.send(UserCommand::Cancel).await;
+                break;
+            }
+        }
+    });
+
+    let start = Instant::now();
+    let summary = engine
+        .run_prompt_with_commands("Sleep forever", Some(&mut cmd_rx), &ev_tx)
+        .await
+        .unwrap();
+    let elapsed = start.elapsed();
+    drop(ev_tx);
+    canceller.await.unwrap();
+
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "expected prompt cancel during bash execution, took {elapsed:?}"
+    );
+    assert_eq!(summary.metrics.stop_reason, "cancelled");
+    assert_eq!(summary.metrics.tool_calls, 1);
+    assert_eq!(summary.metrics.tool_errors, 1);
+    assert_eq!(engine.state(), AgentState::Idle);
+
+    let tool_result = &engine.messages()[2];
+    assert_eq!(tool_result.role, Role::User);
+    assert!(matches!(
+        &tool_result.content[0],
+        ContentBlock::ToolResult {
+            tool_use_id,
+            content,
+            is_error: true,
+        } if tool_use_id == "b1" && content == "cancelled by user"
+    ));
+}

@@ -44,6 +44,7 @@ pub async fn run_bash(
         .spawn()
         .map_err(|err| format!("failed to spawn shell command: {err}"))?;
     let pgid = child.id();
+    let mut pg_guard = ProcessGroupGuard(pgid);
 
     let stdout_buf = Arc::new(Mutex::new(Vec::new()));
     let stderr_buf = Arc::new(Mutex::new(Vec::new()));
@@ -58,6 +59,7 @@ pub async fn run_bash(
 
     match tokio::time::timeout(Duration::from_secs(timeout_secs), child.wait()).await {
         Ok(wait_result) => {
+            pg_guard.defuse();
             let status = wait_result
                 .map_err(|err| format!("failed while waiting for shell command: {err}"))?;
             finish_reader(out_task).await;
@@ -76,6 +78,7 @@ pub async fn run_bash(
             kill_process_group(pgid);
             let _ = child.kill().await;
             let _ = child.wait().await;
+            pg_guard.defuse();
             finish_reader(out_task).await;
             finish_reader(err_task).await;
 
@@ -91,6 +94,20 @@ pub async fn run_bash(
                 ))
             }
         }
+    }
+}
+
+struct ProcessGroupGuard(Option<u32>);
+
+impl ProcessGroupGuard {
+    fn defuse(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for ProcessGroupGuard {
+    fn drop(&mut self) {
+        kill_process_group(self.0);
     }
 }
 

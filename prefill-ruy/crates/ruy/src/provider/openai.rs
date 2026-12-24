@@ -167,10 +167,12 @@ fn encode_message(msg: &Message, out: &mut Vec<Value>) {
         }
         Role::Assistant => {
             let mut texts = Vec::new();
+            let mut reasoning = Vec::new();
             let mut tool_calls = Vec::new();
             for block in &msg.content {
                 match block {
                     ContentBlock::Text { text } => texts.push(text.as_str()),
+                    ContentBlock::Thinking { thinking } => reasoning.push(thinking.as_str()),
                     ContentBlock::ToolUse { id, name, input } => {
                         tool_calls.push(json!({
                             "id": id,
@@ -181,7 +183,7 @@ fn encode_message(msg: &Message, out: &mut Vec<Value>) {
                             }
                         }));
                     }
-                    ContentBlock::Thinking { .. } | ContentBlock::ToolResult { .. } => {}
+                    ContentBlock::ToolResult { .. } => {}
                 }
             }
             let content = if texts.is_empty() && !tool_calls.is_empty() {
@@ -190,10 +192,16 @@ fn encode_message(msg: &Message, out: &mut Vec<Value>) {
                 Value::String(texts.join("\n"))
             };
             let mut obj = json!({ "role": "assistant", "content": content });
-            if !tool_calls.is_empty()
-                && let Some(map) = obj.as_object_mut()
-            {
-                map.insert("tool_calls".to_string(), Value::Array(tool_calls));
+            if let Some(map) = obj.as_object_mut() {
+                if !reasoning.is_empty() {
+                    map.insert(
+                        "reasoning_content".to_string(),
+                        Value::String(reasoning.join("\n")),
+                    );
+                }
+                if !tool_calls.is_empty() {
+                    map.insert("tool_calls".to_string(), Value::Array(tool_calls));
+                }
             }
             out.push(obj);
         }
@@ -241,11 +249,19 @@ mod tests {
                 Message::user_text("read"),
                 Message {
                     role: Role::Assistant,
-                    content: vec![ContentBlock::ToolUse {
-                        id: "c1".into(),
-                        name: "read_file".into(),
-                        input: json!({ "path": "a" }),
-                    }],
+                    content: vec![
+                        ContentBlock::Thinking {
+                            thinking: "need to read a".into(),
+                        },
+                        ContentBlock::Thinking {
+                            thinking: "call read_file".into(),
+                        },
+                        ContentBlock::ToolUse {
+                            id: "c1".into(),
+                            name: "read_file".into(),
+                            input: json!({ "path": "a" }),
+                        },
+                    ],
                 },
                 Message {
                     role: Role::User,
@@ -253,6 +269,12 @@ mod tests {
                         tool_use_id: "c1".into(),
                         content: "hi".into(),
                         is_error: false,
+                    }],
+                },
+                Message {
+                    role: Role::Assistant,
+                    content: vec![ContentBlock::Text {
+                        text: "done".into(),
                     }],
                 },
             ],
@@ -266,10 +288,15 @@ mod tests {
         assert_eq!(body["messages"][0]["role"], "system");
         assert_eq!(body["messages"][2]["role"], "assistant");
         assert_eq!(
+            body["messages"][2]["reasoning_content"],
+            "need to read a\ncall read_file"
+        );
+        assert_eq!(
             body["messages"][2]["tool_calls"][0]["function"]["name"],
             "read_file"
         );
         assert_eq!(body["messages"][3]["role"], "tool");
         assert_eq!(body["messages"][3]["tool_call_id"], "c1");
+        assert!(body["messages"][4].get("reasoning_content").is_none());
     }
 }
