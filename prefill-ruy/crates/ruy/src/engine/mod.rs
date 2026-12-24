@@ -232,7 +232,6 @@ impl AgentEngine {
     }
 
     /// Long-lived command loop serving interactive frontends (e.g. Phase 2 TUI).
-    #[allow(dead_code)]
     pub async fn run_loop(
         &mut self,
         mut cmd_rx: mpsc::Receiver<UserCommand>,

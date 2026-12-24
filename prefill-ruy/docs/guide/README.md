@@ -11,7 +11,7 @@ Welcome! This folder contains plain-English, beginner-friendly walkthroughs of e
 | 3 | `providers` | Shipped (14 tests) | [providers.md](./providers.md) |
 | 4 | `engine` | Shipped (17 tests) | [engine.md](./engine.md) |
 | 5 | `headless-cli` | Shipped (Phase 1 Core complete!) | [headless-cli.md](./headless-cli.md) |
-| 6 | `tui` | Phase 2 (after benchmark gate) | *(coming after Phase 1 benchmarks)* |
+| 6 | `tui` | Shipped (9 tests — All 6 modules complete!) | [tui.md](./tui.md) |
 
 ## Related Architecture Docs
 - [docs/intent/ruy-v2.md](../intent/ruy-v2.md) — Goals, non-goals, and benchmark targets

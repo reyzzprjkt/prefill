@@ -46,7 +46,6 @@ pub enum RiskLevel {
 pub enum PermissionMode {
     #[default]
     AutoApprove,
-    #[allow(dead_code)]
     Interactive,
 }
 

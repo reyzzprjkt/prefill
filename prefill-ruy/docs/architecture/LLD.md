@@ -1,8 +1,8 @@
-# Low-Level Design (LLD) `[PROPOSED]`
+# Low-Level Design (LLD)
 
 ## Module Layout (`crates/ruy/src/`)
 
-Each module has one clear job and a soft cap of ~300 lines per file (no monolithic `engine.rs`).
+Each module has one clear job and an enforced cap of ≤ 350 lines per file (no monolithic `engine.rs`).
 
 ```text
 crates/ruy/src/
@@ -38,7 +38,13 @@ crates/ruy/src/
 ├── metrics.rs           # Turn/run telemetry (TTFT, tokens, cache hit %, tool errors)
 ├── headless.rs          # Phase 1: --prompt, --json, --session, SIGINT/SIGTERM telemetry flush
 ├── headless_tests.rs    # Offline headless plain + JSON tests (MockProvider + tempfile)
-└── tui/                 # Phase 2 (added only after headless passes benchmarks)
+└── tui/
+    ├── mod.rs           # TerminalGuard (RAII) + Tokio/crossterm event loop wired to AgentEngine::run_loop
+    ├── app.rs           # Pure AppState, handle_key, slash commands, prompt history, scroll
+    ├── app_events.rs    # AppState::handle_agent_event (streaming buffers, tool cards, live metrics)
+    ├── app_tests.rs     # Offline TUI state & keybinding unit tests
+    ├── markdown.rs      # Lightweight zero-dep Markdown -> ratatui Lines renderer
+    └── render.rs        # Full-screen ratatui layout + TestBackend render tests
 ```
 
 ## Agent State Machine

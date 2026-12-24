@@ -33,8 +33,8 @@ Last reviewed: 2026-12-24 by @sahil0x01
 
 | Metric | First Working v2 Baseline | Direction |
 | --- | --- | --- |
-| Release binary size (`arm64`) | `2,759,984 bytes` (~2.63 MiB, full Phase 1 stack) | must not grow |
-| Cold start (median) | `2.77 ms` (peak RSS `1.98 MiB`, full Phase 1 stack) | must not grow |
+| Release binary size (`arm64`) | `3,001,488 bytes` (~2.86 MiB, complete Phase 1 + Phase 2 TUI) | must not grow |
+| Cold start (median) | `2.91 ms` (peak RSS `1.94 MiB`, complete binary) | must not grow |
 | Turn-1 prompt tokens | `≤ 700 tokens` (`≤ 2,800 bytes` system prompt + 6 tool schemas) | must not grow |
 | `ruy-evals` pass rate | *(recorded at Slice 5)* | must not fall |
 | `ruy-evals` tool error rate | *(recorded at Slice 5)* | must not grow |
@@ -43,4 +43,4 @@ Last reviewed: 2026-12-24 by @sahil0x01
 
 | ID | Rule | Path | Reason | Owner | Expires |
 | --- | --- | --- | --- | --- | --- |
-| E4 | `dead_code` lint | `crates/ruy/src/engine/{mod,permissions,state}.rs` | Targeted Phase-2 TUI hooks (`run_loop`, `PermissionMode::Interactive`, `UserCommand::{Prompt,Approve,Deny}`) | @sahil0x01 | 2027-02-01 |
+| — | *(none)* | — | — | — | — |

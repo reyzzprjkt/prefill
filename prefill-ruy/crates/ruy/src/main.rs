@@ -9,6 +9,7 @@ mod metrics;
 mod provider;
 mod session;
 mod tools;
+mod tui;
 mod types;
 
 use std::process::ExitCode;
@@ -30,17 +31,13 @@ fn run() -> Result<ExitCode, RuyError> {
         return Ok(ExitCode::SUCCESS);
     }
 
-    if let Some(prompt) = &args.prompt {
-        let config = Config::load(&args)?;
-        let code = headless::run_headless(&args, &config, prompt)?;
-        return Ok(ExitCode::from(code));
-    }
-
-    println!(
-        "ruy {} (use --prompt <TEXT> or --help)",
-        env!("CARGO_PKG_VERSION")
-    );
-    Ok(ExitCode::SUCCESS)
+    let config = Config::load(&args)?;
+    let code = if let Some(prompt) = &args.prompt {
+        headless::run_headless(&args, &config, prompt)?
+    } else {
+        tui::run_tui(&args, &config)?
+    };
+    Ok(ExitCode::from(code))
 }
 
 fn main() -> ExitCode {

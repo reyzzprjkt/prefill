@@ -1,12 +1,12 @@
-# Implementation Plan: headless-cli (ruy v2)
+# Implementation Plan: tui (ruy v2 — Phase 2)
 
-Source spec: `spec/SPEC-headless-cli.md`
-Status: **Completed** (74/74 workspace tests passing, 2.63 MiB binary, 2.77 ms cold start, 1.98 MiB RSS)
+Source spec: `spec/SPEC-tui.md`
+Status: **Completed** (83/83 workspace tests passing, 2.86 MiB binary, 2.91 ms cold start, 1.94 MiB RSS, 0 `#[allow(...)]` suppressions)
 
 ## Task List
 
-- [x] Task 1: Add `"signal"` feature to `tokio` in `Cargo.toml` and `--session <PATH>` to `cli.rs`
-- [x] Task 2: Implement `crates/ruy/src/headless.rs` + `headless_tests.rs` and wire `main.rs`
-- [x] Task 3: Remove `dead_code` exceptions `E1`–`E3`, `E5`–`E6` and narrow `E4` to Phase-2 TUI hooks
-- [x] Task 4: Re-enable and refactor `crates/ruy-evals` to pure subprocess mode
-- [x] Checkpoint: `./scripts/check.sh milestone` + `cargo test --workspace` + updated `CONSTRAINTS.md` & `docs/guide/headless-cli.md`
+- [x] Task 1: Add `ratatui` (`0.29`, `crossterm`) and `crossterm` (`0.28`) deps
+- [x] Task 2: Implement `tui/markdown.rs`, `tui/app.rs`, `tui/app_events.rs`, `tui/app_tests.rs`
+- [x] Task 3: Implement `tui/render.rs` (with `TestBackend` tests) and `tui/mod.rs` (`TerminalGuard` + event loop)
+- [x] Task 4: Wire `main.rs` and remove last `dead_code` exception (`E4` — 0 exceptions remain)
+- [x] Checkpoint: `./scripts/check.sh milestone` + `cargo test --workspace` + updated `CONSTRAINTS.md`, `LLD.md`, & `docs/guide/tui.md`
