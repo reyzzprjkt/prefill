@@ -1,7 +1,7 @@
-# Tasks: providers
+# Tasks: engine
 
-- [x] Task 1: Add `reqwest` (`rustls-tls`, `json`) dep, `SecretString::expose`, `RuyError::Provider`, and `provider/sse.rs`
-- [x] Task 2: Implement Anthropic `/v1/messages` builder (with `cache_control` breakpoints) & SSE decoder (`provider/anthropic.rs`, `provider/anthropic_stream.rs`)
-- [x] Task 3: Implement OpenAI-compat `/v1/chat/completions` builder & SSE tool-call reassembler (`provider/openai.rs`, `provider/openai_stream.rs`)
-- [x] Task 4: Implement `MockProvider` (`provider/mock.rs`) & `Provider` enum + retry/backoff (`provider/mod.rs`)
-- [x] Checkpoint: `./scripts/check.sh milestone` passes (52/52 tests) & `docs/guide/providers.md` written
+- [x] Task 1: Implement `metrics.rs` and `session.rs` (JSONL store + run/turn telemetry)
+- [x] Task 2: Implement `engine/state.rs`, `engine/prompt.rs`, and `engine/permissions.rs`
+- [x] Task 3: Implement `engine/budget.rs` and `engine/compaction.rs`
+- [x] Task 4: Implement `engine/mod.rs`, `engine/turn.rs`, and `engine/tests.rs`
+- [x] Checkpoint: `./scripts/check.sh milestone` passes (69/69 tests) & `docs/guide/engine.md` written

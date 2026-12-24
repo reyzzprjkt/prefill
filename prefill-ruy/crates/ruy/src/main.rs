@@ -2,8 +2,11 @@
 
 mod cli;
 mod config;
+mod engine;
 mod error;
+mod metrics;
 mod provider;
+mod session;
 mod tools;
 mod types;
 

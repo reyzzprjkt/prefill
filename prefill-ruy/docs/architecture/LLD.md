@@ -26,11 +26,14 @@ crates/ruy/src/
 │   ├── search.rs        # search (rg subprocess with pure-Rust fallback) & list_dir
 │   └── bash.rs          # Shell execution, bounded pipe readers, timeout, Unix killpg
 ├── engine/
-│   ├── mod.rs           # AgentLoop driver + mpsc channel wiring
-│   ├── state.rs         # Explicit AgentState machine & transitions
-│   ├── compaction.rs    # Prefix-preserving context pruning & compaction
-│   ├── budget.rs        # Turn/token/time limits & repeated-error loop breaker
-│   └── permissions.rs   # Risk classifier (ReadOnly / Write / Destructive)
+│   ├── mod.rs           # AgentEngine + EngineConfig + run_prompt() / run_loop()
+│   ├── turn.rs          # Stream forwarding (ttft_ms + Cancel), approvals, tool batching
+│   ├── state.rs         # Explicit AgentState, UserCommand, AgentEvent, RunSummary
+│   ├── prompt.rs        # Ultra-compact system prompt (≤ 1,000B; Turn-1 overhead ≤ 700 tokens)
+│   ├── compaction.rs    # Two-stage deterministic prefix-preserving compaction
+│   ├── budget.rs        # TurnBudget & LoopDetector (redirect 3x / abort 5x)
+│   ├── permissions.rs   # Risk classifier (ReadOnly / Write / Destructive) & PermissionMode
+│   └── tests.rs         # End-to-end offline tests (MockProvider + real ToolRunner)
 ├── session.rs           # Append-only JSONL session log & resume
 ├── metrics.rs           # Turn/run telemetry (TTFT, tokens, cache hit %, tool errors)
 ├── headless.rs          # Phase 1: --prompt, --json, exit codes

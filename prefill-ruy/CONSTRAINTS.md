@@ -46,3 +46,6 @@ Last reviewed: 2026-12-24 by @sahil0x01
 | E1 | `dead_code` lint | `crates/ruy/src/types.rs` | Domain types not yet wired to `providers`/`engine` in binary crate | @sahil0x01 | 2027-01-15 |
 | E2 | `dead_code` lint | `crates/ruy/src/tools/mod.rs` | Built-in tools not yet wired to `engine` in binary crate | @sahil0x01 | 2027-01-15 |
 | E3 | `dead_code` lint | `crates/ruy/src/provider/mod.rs` | LLM providers not yet wired to `engine` in binary crate | @sahil0x01 | 2027-01-15 |
+| E4 | `dead_code` lint | `crates/ruy/src/engine/mod.rs` | Engine not yet wired to `main.rs` (`headless-cli` removes E1–E6) | @sahil0x01 | 2027-01-15 |
+| E5 | `dead_code` lint | `crates/ruy/src/metrics.rs` | Metrics not yet wired to `main.rs` (`headless-cli` removes E1–E6) | @sahil0x01 | 2027-01-15 |
+| E6 | `dead_code` lint | `crates/ruy/src/session.rs` | Session store not yet wired to `main.rs` (`headless-cli` removes E1–E6) | @sahil0x01 | 2027-01-15 |

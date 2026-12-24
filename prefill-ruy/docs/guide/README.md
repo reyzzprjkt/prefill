@@ -9,8 +9,8 @@ Welcome! This folder contains plain-English, beginner-friendly walkthroughs of e
 | 1 | `core-types` | Shipped (12 tests) | [core-types.md](./core-types.md) |
 | 2 | `tools` | Shipped (26 tests) | [tools.md](./tools.md) |
 | 3 | `providers` | Shipped (14 tests) | [providers.md](./providers.md) |
-| 4 | `engine` | Next | *(coming next)* |
-| 5 | `headless-cli` | Planned | *(coming next)* |
+| 4 | `engine` | Shipped (17 tests) | [engine.md](./engine.md) |
+| 5 | `headless-cli` | Next | *(coming next)* |
 | 6 | `tui` | Phase 2 (after benchmarks) | *(coming next)* |
 
 ## Related Architecture Docs
