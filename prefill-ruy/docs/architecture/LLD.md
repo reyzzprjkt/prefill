@@ -14,11 +14,13 @@ crates/ruy/src/
 │   ├── anthropic.rs     # Native /v1/messages SSE parser + prompt-cache breakpoints
 │   └── openai.rs        # OpenAI-compatible /v1/chat/completions SSE parser
 ├── tools/
-│   ├── mod.rs           # Tool enum + dispatch + parallel read / serial write scheduler
-│   ├── sandbox.rs       # Workspace path canonicalization & boundary enforcement
-│   ├── files.rs         # read_file, write_file (atomic), edit_file (fuzzy/exact + diff)
-│   ├── search.rs        # search (rg subprocess with fallback) & list_dir
-│   └── bash.rs          # Shell execution, streaming output, head+tail truncation, pgkill
+│   ├── mod.rs           # ToolRunner + compact JSON schemas + parallel read / serial write batching
+│   ├── sandbox.rs       # Workspace path canonicalization & symlink-escape enforcement
+│   ├── truncate.rs      # UTF-8-safe head+tail output truncation with byte/line counts
+│   ├── files.rs         # read_file (line-numbered, binary sniff) & write_file (atomic)
+│   ├── edit.rs          # edit_file (exact/trimmed match + nearby-line mismatch hints)
+│   ├── search.rs        # search (rg subprocess with pure-Rust fallback) & list_dir
+│   └── bash.rs          # Shell execution, bounded pipe readers, timeout, Unix killpg
 ├── engine/
 │   ├── mod.rs           # AgentLoop driver + mpsc channel wiring
 │   ├── state.rs         # Explicit AgentState machine & transitions

@@ -1,44 +1,26 @@
-# Implementation Plan: core-types (ruy v2)
+# Implementation Plan: tools (ruy v2)
 
-Source spec: `spec/SPEC-core-types.md`
+Source spec: `spec/SPEC-tools.md`
+Prerequisite: `core-types` (completed, 12/12 tests, 357 KB release binary)
+Status: **Completed** (38/38 tests passing, `./scripts/check.sh milestone` green)
 
 ## Overview
-Reset `crates/ruy` into a clean standalone Rust binary crate with minimal dependencies (`serde`, `serde_json`, `thiserror`), compile-time `.unwrap()`/`.expect()` denial outside tests, core domain types, a hand-written CLI parser, and redacted provider config loading.
+Implemented the 6 built-in workspace tools (`read_file`, `write_file`, `edit_file`, `search`, `list_dir`, `bash`), strict workspace path sandboxing, UTF-8-safe head+tail truncation, Unix process-group timeout cleanup, and a parallel-read / serial-write `ToolRunner` batch dispatcher.
 
 ## Architecture Decisions
-- **Standalone binary crate (`src/main.rs` only, no `lib.rs`):** Matches v2 intent and keeps public surface minimal.
-- **Temporarily comment out `crates/ruy-evals`** in root `Cargo.toml` while `core-types`..`engine` are built; re-enable and refactor `ruy-evals` to subprocess mode in `headless-cli`.
-- **Zero `clap` dependency:** A ~120-line hand-written parser in `cli.rs` keeps release binary size and compile time tiny while being easy to read for beginner Rust.
-- **`SecretString(String)` newtype:** Zero runtime cost, guarantees API keys print as `"[REDACTED]"` in `Debug` output.
-
-## Dependency Graph
-```text
-Task 1 (crate reset + error.rs + main.rs)
-   ├── Task 2 (types.rs)
-   │      └── Task 3 (cli.rs + wire main.rs)
-   │             └── Task 4 (config.rs + SecretString)
-```
+- **Closed `enum` / direct dispatch (`ToolRunner`):** No `dyn ToolExecutor` or `async-trait`; direct pattern matching on tool names into typed arg structs keeps Rust simple and fast.
+- **Split `files.rs` and `edit.rs` + `truncate.rs`:** Keeps every file cleanly ≤ 350 lines.
+- **Process-group isolation (`process_group(0)` + `libc::killpg`):** Ensures timed-out `bash` commands never leave orphan child processes behind.
+- **Temporary binary-crate `dead_code` exceptions (`E1`, `E2`):** Tracked in `CONSTRAINTS.md` until `engine` wires `types` and `tools`.
 
 ## Task List
 
-### Phase 1: Foundation
-- [ ] Task 1: Reset `crates/ruy` workspace skeleton & `error.rs`
-- [ ] Task 2: Implement core domain types (`types.rs`)
+### Phase 1: Safety & File Tools
+- [x] Task 1: Add `tokio`, `libc`, `tempfile` deps + implement `sandbox.rs` and `truncate.rs`
+- [x] Task 2: Implement `read_file` and atomic `write_file` in `files.rs`
+- [x] Task 3: Implement `edit_file` (exact/fuzzy match + mismatch hints) in `edit.rs`
 
-### Checkpoint 1: Foundation
-- [ ] `./scripts/check.sh fast` passes with zero warnings
-
-### Phase 2: CLI & Config
-- [ ] Task 3: Implement CLI argument parser (`cli.rs`) and wire `main.rs`
-- [ ] Task 4: Implement provider config & `SecretString` (`config.rs`)
-
-### Checkpoint 2: Complete (`core-types`)
-- [ ] `./scripts/check.sh milestone` passes (binary ≤ 6.5 MiB)
-- [ ] Baseline binary size & cold start recorded in `CONSTRAINTS.md`
-- [ ] Ready for review & commit
-
-## Risks and Mitigations
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| Workspace `Cargo.toml` still has unused v0.3 deps (`ratatui`, `crossterm`) | Low | Keep workspace deps trimmed to only what `ruy` v2 actively uses; add `ratatui`/`crossterm` back in Phase 2 |
-| `clippy::unwrap_used` lint fires inside tests | Low | Use `#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]` in `main.rs` |
+### Phase 2: Search, Shell & Batch Runner
+- [x] Task 4: Implement `search` (`rg` + pure-Rust fallback) and `list_dir` in `search.rs`
+- [x] Task 5: Implement `bash` (timeout, `killpg`, head+tail truncation) in `bash.rs`
+- [x] Task 6: Implement compact JSON schemas and parallel-read / serial-write `ToolRunner` in `tools/mod.rs`

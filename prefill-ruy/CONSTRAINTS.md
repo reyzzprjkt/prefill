@@ -33,7 +33,7 @@ Last reviewed: 2026-12-24 by @sahil0x01
 
 | Metric | First Working v2 Baseline | Direction |
 | --- | --- | --- |
-| Release binary size (`arm64`) | *(recorded at Slice 1)* | must not grow |
+| Release binary size (`arm64`) | `357,648 bytes` (~357 KB, Slice 1 `core-types`) | must not grow |
 | Cold start (median) | *(recorded at Slice 1)* | must not grow |
 | Turn-1 prompt tokens | *(recorded at Slice 2)* | must not grow |
 | `ruy-evals` pass rate | *(recorded at Slice 5)* | must not fall |
@@ -43,4 +43,5 @@ Last reviewed: 2026-12-24 by @sahil0x01
 
 | ID | Rule | Path | Reason | Owner | Expires |
 | --- | --- | --- | --- | --- | --- |
-| *(none yet)* | | | | | |
+| E1 | `dead_code` lint | `crates/ruy/src/types.rs` | Domain types not yet wired to `providers`/`engine` in binary crate | @sahil0x01 | 2027-01-15 |
+| E2 | `dead_code` lint | `crates/ruy/src/tools/mod.rs` | Built-in tools not yet wired to `engine` in binary crate | @sahil0x01 | 2027-01-15 |

@@ -3,6 +3,7 @@
 mod cli;
 mod config;
 mod error;
+mod tools;
 mod types;
 
 use std::process::ExitCode;
