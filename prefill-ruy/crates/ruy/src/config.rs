@@ -13,6 +13,10 @@ impl SecretString {
     pub fn new(value: impl Into<String>) -> Self {
         Self(value.into())
     }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
 }
 
 impl fmt::Debug for SecretString {
@@ -213,6 +217,7 @@ mod tests {
     fn secret_string_redacts_debug_output() {
         let secret = SecretString::new("sk-ant-super-secret");
         assert_eq!(format!("{secret:?}"), "\"[REDACTED]\"");
+        assert_eq!(secret.expose(), "sk-ant-super-secret");
     }
 
     #[test]

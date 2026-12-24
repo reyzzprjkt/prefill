@@ -15,6 +15,9 @@ pub enum RuyError {
 
     #[error("configuration error: {0}")]
     Config(String),
+
+    #[error("provider error: {0}")]
+    Provider(String),
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@
 mod cli;
 mod config;
 mod error;
+mod provider;
 mod tools;
 mod types;
 

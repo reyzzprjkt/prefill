@@ -10,9 +10,13 @@ crates/ruy/src/
 ├── config.rs            # Env / ~/.config/ruy/.env loading, provider presets
 ├── types.rs             # Core domain types: Message, ContentBlock, ToolCall, TokenUsage
 ├── provider/
-│   ├── mod.rs           # Provider enum (Anthropic | OpenAiCompat) + StreamEvent
-│   ├── anthropic.rs     # Native /v1/messages SSE parser + prompt-cache breakpoints
-│   └── openai.rs        # OpenAI-compatible /v1/chat/completions SSE parser
+│   ├── mod.rs           # Provider enum (Anthropic | OpenAiCompat | Mock) + StreamEvent + retry/backoff
+│   ├── sse.rs           # Incremental UTF-8-safe SSE frame parser
+│   ├── anthropic.rs     # Native /v1/messages request builder (cache breakpoints) + HTTP streaming
+│   ├── anthropic_stream.rs # Pure Anthropic SSE state-machine decoder
+│   ├── openai.rs        # OpenAI-compatible /v1/chat/completions request builder + HTTP streaming
+│   ├── openai_stream.rs # Pure OpenAI SSE decoder & tool-call delta reassembler
+│   └── mock.rs          # Scripted MockProvider (#[cfg(test)])
 ├── tools/
 │   ├── mod.rs           # ToolRunner + compact JSON schemas + parallel read / serial write batching
 │   ├── sandbox.rs       # Workspace path canonicalization & symlink-escape enforcement

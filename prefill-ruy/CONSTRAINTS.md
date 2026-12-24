@@ -45,3 +45,4 @@ Last reviewed: 2026-12-24 by @sahil0x01
 | --- | --- | --- | --- | --- | --- |
 | E1 | `dead_code` lint | `crates/ruy/src/types.rs` | Domain types not yet wired to `providers`/`engine` in binary crate | @sahil0x01 | 2027-01-15 |
 | E2 | `dead_code` lint | `crates/ruy/src/tools/mod.rs` | Built-in tools not yet wired to `engine` in binary crate | @sahil0x01 | 2027-01-15 |
+| E3 | `dead_code` lint | `crates/ruy/src/provider/mod.rs` | LLM providers not yet wired to `engine` in binary crate | @sahil0x01 | 2027-01-15 |

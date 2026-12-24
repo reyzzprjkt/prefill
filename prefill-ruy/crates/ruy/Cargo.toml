@@ -7,6 +7,7 @@ description = "An opinionated, lightweight terminal coding agent harness in Rust
 
 [dependencies]
 libc.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

@@ -1,10 +1,7 @@
-# Tasks: tools
+# Tasks: providers
 
-- [x] Task 1: Add `tokio`, `libc`, `tempfile` deps + implement `sandbox.rs` and `truncate.rs`
-- [x] Task 2: Implement `read_file` and atomic `write_file` (`files.rs`)
-- [x] Task 3: Implement `edit_file` with exact/fuzzy match & mismatch hints (`edit.rs`)
-- [x] Checkpoint 1: `./scripts/check.sh fast` passes
-- [x] Task 4: Implement `search` (`rg` + pure-Rust fallback) and `list_dir` (`search.rs`)
-- [x] Task 5: Implement `bash` with timeout & process-group kill (`bash.rs`)
-- [x] Task 6: Implement compact JSON tool schemas & parallel-read / serial-write `ToolRunner` (`tools/mod.rs`)
-- [x] Checkpoint 2: `./scripts/check.sh milestone` passes (38/38 tests, 357 KB binary) + docs updated
+- [x] Task 1: Add `reqwest` (`rustls-tls`, `json`) dep, `SecretString::expose`, `RuyError::Provider`, and `provider/sse.rs`
+- [x] Task 2: Implement Anthropic `/v1/messages` builder (with `cache_control` breakpoints) & SSE decoder (`provider/anthropic.rs`, `provider/anthropic_stream.rs`)
+- [x] Task 3: Implement OpenAI-compat `/v1/chat/completions` builder & SSE tool-call reassembler (`provider/openai.rs`, `provider/openai_stream.rs`)
+- [x] Task 4: Implement `MockProvider` (`provider/mock.rs`) & `Provider` enum + retry/backoff (`provider/mod.rs`)
+- [x] Checkpoint: `./scripts/check.sh milestone` passes (52/52 tests) & `docs/guide/providers.md` written
