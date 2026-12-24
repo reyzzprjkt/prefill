@@ -2,24 +2,24 @@
 resolver = "2"
 members = [
   "crates/ruy",
-  "crates/ruy-evals",
+  # Temporarily disabled while rebuilding ruy v2 headless core;
+  # re-enabled and refactored to subprocess mode in the headless-cli module.
+  # "crates/ruy-evals",
 ]
 default-members = ["crates/ruy"]
 
 [workspace.package]
-version = "0.3.1"
+version = "0.4.0-dev"
 edition = "2024"
 license = "MIT"
 
 [workspace.dependencies]
-anyhow = "1"
-thiserror = "2"
-tokio = {version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "signal"]}
-ratatui = { version = "0.29", features = ["unstable-rendered-line-info"] }
-crossterm = {version = "0.28", features = ["event-stream"]}
-futures = "0.3"
-reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
-eventsource-stream = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-async-trait = "0.1"
+thiserror = "2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
