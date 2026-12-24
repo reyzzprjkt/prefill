@@ -1,3 +1,6 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
@@ -17,6 +20,7 @@ pub struct OpenAiCompatProvider {
     base_url: String,
     model: String,
     api_key: SecretString,
+    session_id: String,
 }
 
 impl OpenAiCompatProvider {
@@ -31,6 +35,7 @@ impl OpenAiCompatProvider {
             base_url,
             model,
             api_key,
+            session_id: generate_session_id(),
         }
     }
 
@@ -41,12 +46,19 @@ impl OpenAiCompatProvider {
     ) -> Result<ChatResponse, RuyError> {
         let url = format!("{}/chat/completions", sanitize_base_url(&self.base_url));
         let body = build_request_body(&self.model, req);
+        let is_opencode = is_opencode_url(&self.base_url);
         let mut resp = send_with_retry(|| {
-            self.client
+            let builder = self
+                .client
                 .post(&url)
                 .bearer_auth(self.api_key.expose())
-                .header("content-type", "application/json")
-                .json(&body)
+                .header("content-type", "application/json");
+            let builder = if is_opencode {
+                builder.header("x-opencode-session", &self.session_id)
+            } else {
+                builder
+            };
+            builder.json(&body)
         })
         .await?;
 
@@ -66,6 +78,21 @@ impl OpenAiCompatProvider {
         }
         decoder.finish()
     }
+}
+
+fn generate_session_id() -> String {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+    let unix_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let pid = std::process::id();
+    let counter = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    format!("ruy-{unix_ms}-{pid}-{counter}")
+}
+
+fn is_opencode_url(base_url: &str) -> bool {
+    base_url.to_ascii_lowercase().contains("opencode.ai")
 }
 
 pub(crate) fn build_request_body(model: &str, req: &ChatRequest) -> Value {
@@ -177,9 +204,34 @@ fn encode_message(msg: &Message, out: &mut Vec<Value>) {
 mod tests {
     use serde_json::json;
 
-    use super::build_request_body;
+    use super::{OpenAiCompatProvider, build_request_body, is_opencode_url};
+    use crate::config::SecretString;
     use crate::provider::ChatRequest;
     use crate::types::{ContentBlock, Message, ReasoningEffort, Role};
+
+    #[test]
+    fn opencode_url_detection_and_distinct_session_ids() {
+        assert!(is_opencode_url("https://opencode.ai/zen/go/v1"));
+        assert!(is_opencode_url("https://OPENCODE.AI/zen/v1"));
+        assert!(!is_opencode_url("https://api.openai.com/v1"));
+        assert!(!is_opencode_url("https://ai-gateway.vercel.sh/v1"));
+
+        let first = OpenAiCompatProvider::new(
+            reqwest::Client::new(),
+            "https://opencode.ai/zen/go/v1".to_string(),
+            "m".to_string(),
+            SecretString::new("k"),
+        );
+        let second = OpenAiCompatProvider::new(
+            reqwest::Client::new(),
+            "https://opencode.ai/zen/go/v1".to_string(),
+            "m".to_string(),
+            SecretString::new("k"),
+        );
+        assert!(first.session_id.starts_with("ruy-"));
+        assert!(second.session_id.starts_with("ruy-"));
+        assert_ne!(first.session_id, second.session_id);
+    }
 
     #[test]
     fn request_body_maps_tool_calls_results_and_stream_options() {

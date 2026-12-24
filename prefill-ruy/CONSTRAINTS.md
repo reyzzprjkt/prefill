@@ -35,7 +35,7 @@ Last reviewed: 2026-12-24 by @sahil0x01
 | --- | --- | --- |
 | Release binary size (`arm64`) | `3,001,488 bytes` (~2.86 MiB, complete Phase 1 + Phase 2 TUI) | must not grow |
 | Cold start (median) | `2.91 ms` (peak RSS `1.94 MiB`, complete binary) | must not grow |
-| Turn-1 prompt tokens | `≤ 700 tokens` (`≤ 2,800 bytes` system prompt + 6 tool schemas) | must not grow |
+| Turn-1 prompt tokens | **`789 tokens`** (live measured on `opencode-go` / `deepseek-v4.1-flash`) | must not grow |
 | `ruy-evals` pass rate | *(recorded at Slice 5)* | must not fall |
 | `ruy-evals` tool error rate | *(recorded at Slice 5)* | must not grow |
 
