@@ -714,6 +714,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruy-evals"
+version = "0.4.0-dev"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -12,6 +12,7 @@ pub struct CliArgs {
     pub base_url: Option<String>,
     pub reasoning: ReasoningEffort,
     pub max_turns: usize,
+    pub session: Option<String>,
     pub version: bool,
     pub help: bool,
 }
@@ -26,6 +27,7 @@ impl Default for CliArgs {
             base_url: None,
             reasoning: ReasoningEffort::default(),
             max_turns: DEFAULT_MAX_TURNS,
+            session: None,
             version: false,
             help: false,
         }
@@ -64,6 +66,7 @@ impl CliArgs {
                     }
                     parsed.max_turns = turns;
                 }
+                "--session" => parsed.session = Some(next_value(&mut iter, "--session")?),
                 "--version" | "-V" => parsed.version = true,
                 "--help" | "-h" => parsed.help = true,
                 other => return Err(RuyError::InvalidArg(other.to_string())),
@@ -85,6 +88,7 @@ Options:
       --base-url <URL>         Custom OpenAI-compatible base URL
       --reasoning <LEVEL>      Reasoning effort: off | low | medium | high (default: medium)
       --max-turns <N>          Maximum agent turns (default: 40)
+      --session <PATH>         Write JSONL session log to PATH
   -V, --version                Print version
   -h, --help                   Print help"
     }
@@ -116,6 +120,8 @@ mod tests {
             "high",
             "--max-turns",
             "12",
+            "--session",
+            "/tmp/ruy-session.jsonl",
         ])
         .unwrap();
 
@@ -126,6 +132,7 @@ mod tests {
         assert_eq!(args.base_url.as_deref(), Some("https://api.example.com/v1"));
         assert_eq!(args.reasoning, ReasoningEffort::High);
         assert_eq!(args.max_turns, 12);
+        assert_eq!(args.session.as_deref(), Some("/tmp/ruy-session.jsonl"));
     }
 
     #[test]

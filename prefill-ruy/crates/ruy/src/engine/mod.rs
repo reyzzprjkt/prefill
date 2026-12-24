@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 pub mod budget;
 pub mod compaction;
 pub mod permissions;
@@ -85,19 +83,18 @@ impl AgentEngine {
         self
     }
 
+    #[cfg(test)]
     pub fn state(&self) -> AgentState {
         self.state
     }
 
+    #[cfg(test)]
     pub fn messages(&self) -> &[Message] {
         &self.messages
     }
 
-    pub fn system_prompt(&self) -> &str {
-        &self.system_prompt
-    }
-
     /// Runs one prompt headlessly with no interactive command channel.
+    #[cfg(test)]
     pub async fn run_prompt(
         &mut self,
         prompt: &str,
@@ -235,6 +232,7 @@ impl AgentEngine {
     }
 
     /// Long-lived command loop serving interactive frontends (e.g. Phase 2 TUI).
+    #[allow(dead_code)]
     pub async fn run_loop(
         &mut self,
         mut cmd_rx: mpsc::Receiver<UserCommand>,

@@ -36,7 +36,8 @@ crates/ruy/src/
 │   └── tests.rs         # End-to-end offline tests (MockProvider + real ToolRunner)
 ├── session.rs           # Append-only JSONL session log & resume
 ├── metrics.rs           # Turn/run telemetry (TTFT, tokens, cache hit %, tool errors)
-├── headless.rs          # Phase 1: --prompt, --json, exit codes
+├── headless.rs          # Phase 1: --prompt, --json, --session, SIGINT/SIGTERM telemetry flush
+├── headless_tests.rs    # Offline headless plain + JSON tests (MockProvider + tempfile)
 └── tui/                 # Phase 2 (added only after headless passes benchmarks)
 ```
 

@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 pub mod anthropic;
 mod anthropic_stream;
 #[cfg(test)]

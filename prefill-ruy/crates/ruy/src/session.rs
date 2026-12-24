@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -81,6 +79,7 @@ impl SessionStore {
     }
 
     /// Reads and parses all non-empty JSONL records from `path`.
+    #[cfg(test)]
     pub fn load(path: impl AsRef<Path>) -> Result<Vec<SessionRecord>, String> {
         let path = path.as_ref();
         let contents = fs::read_to_string(path)
@@ -102,10 +101,6 @@ impl SessionStore {
             records.push(record);
         }
         Ok(records)
-    }
-
-    pub fn path(&self) -> &Path {
-        &self.path
     }
 }
 

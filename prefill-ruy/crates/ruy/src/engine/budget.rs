@@ -42,6 +42,7 @@ impl TurnBudget {
         Some(self.current_turn)
     }
 
+    #[cfg(test)]
     pub fn turns_used(&self) -> u32 {
         self.current_turn
     }

@@ -2,9 +2,7 @@
 resolver = "2"
 members = [
   "crates/ruy",
-  # Temporarily disabled while rebuilding ruy v2 headless core;
-  # re-enabled and refactored to subprocess mode in the headless-cli module.
-  # "crates/ruy-evals",
+  "crates/ruy-evals",
 ]
 default-members = ["crates/ruy"]
 
@@ -20,7 +18,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
 thiserror = "2"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "time", "sync", "fs"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "time", "sync", "fs", "signal"] }
 
 [profile.release]
 lto = "thin"

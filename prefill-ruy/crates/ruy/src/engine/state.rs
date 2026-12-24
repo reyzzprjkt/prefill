@@ -20,10 +20,13 @@ pub enum AgentState {
 /// Inbound commands accepted by the agent loop from CLI or TUI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UserCommand {
+    #[allow(dead_code)]
     Prompt(String),
+    #[allow(dead_code)]
     Approve {
         tool_use_id: String,
     },
+    #[allow(dead_code)]
     Deny {
         tool_use_id: String,
         reason: Option<String>,

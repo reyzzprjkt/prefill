@@ -33,9 +33,9 @@ Last reviewed: 2026-12-24 by @sahil0x01
 
 | Metric | First Working v2 Baseline | Direction |
 | --- | --- | --- |
-| Release binary size (`arm64`) | `357,648 bytes` (~357 KB, Slice 1 `core-types`) | must not grow |
-| Cold start (median) | *(recorded at Slice 1)* | must not grow |
-| Turn-1 prompt tokens | *(recorded at Slice 2)* | must not grow |
+| Release binary size (`arm64`) | `2,759,984 bytes` (~2.63 MiB, full Phase 1 stack) | must not grow |
+| Cold start (median) | `2.77 ms` (peak RSS `1.98 MiB`, full Phase 1 stack) | must not grow |
+| Turn-1 prompt tokens | `≤ 700 tokens` (`≤ 2,800 bytes` system prompt + 6 tool schemas) | must not grow |
 | `ruy-evals` pass rate | *(recorded at Slice 5)* | must not fall |
 | `ruy-evals` tool error rate | *(recorded at Slice 5)* | must not grow |
 
@@ -43,9 +43,4 @@ Last reviewed: 2026-12-24 by @sahil0x01
 
 | ID | Rule | Path | Reason | Owner | Expires |
 | --- | --- | --- | --- | --- | --- |
-| E1 | `dead_code` lint | `crates/ruy/src/types.rs` | Domain types not yet wired to `providers`/`engine` in binary crate | @sahil0x01 | 2027-01-15 |
-| E2 | `dead_code` lint | `crates/ruy/src/tools/mod.rs` | Built-in tools not yet wired to `engine` in binary crate | @sahil0x01 | 2027-01-15 |
-| E3 | `dead_code` lint | `crates/ruy/src/provider/mod.rs` | LLM providers not yet wired to `engine` in binary crate | @sahil0x01 | 2027-01-15 |
-| E4 | `dead_code` lint | `crates/ruy/src/engine/mod.rs` | Engine not yet wired to `main.rs` (`headless-cli` removes E1–E6) | @sahil0x01 | 2027-01-15 |
-| E5 | `dead_code` lint | `crates/ruy/src/metrics.rs` | Metrics not yet wired to `main.rs` (`headless-cli` removes E1–E6) | @sahil0x01 | 2027-01-15 |
-| E6 | `dead_code` lint | `crates/ruy/src/session.rs` | Session store not yet wired to `main.rs` (`headless-cli` removes E1–E6) | @sahil0x01 | 2027-01-15 |
+| E4 | `dead_code` lint | `crates/ruy/src/engine/{mod,permissions,state}.rs` | Targeted Phase-2 TUI hooks (`run_loop`, `PermissionMode::Interactive`, `UserCommand::{Prompt,Approve,Deny}`) | @sahil0x01 | 2027-02-01 |
