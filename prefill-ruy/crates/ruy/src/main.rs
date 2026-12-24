@@ -6,6 +6,7 @@ mod engine;
 mod error;
 mod headless;
 mod metrics;
+mod presets;
 mod provider;
 mod session;
 mod tools;

@@ -83,7 +83,8 @@ Usage: ruy [OPTIONS]
 Options:
   -p, --prompt <TEXT>          Run a single prompt in headless mode
       --json                   Emit structured JSON output
-      --provider <NAME>        Provider (anthropic | openai | openrouter | deepseek | ollama)
+      --provider <NAME>        Provider (anthropic | openai | gemini | mistral | openrouter |
+                                         deepseek | xai | gateway | opencode | opencode-go | ollama)
       --model <NAME>           Model identifier
       --base-url <URL>         Custom OpenAI-compatible base URL
       --reasoning <LEVEL>      Reasoning effort: off | low | medium | high (default: medium)

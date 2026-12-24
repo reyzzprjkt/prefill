@@ -10,7 +10,8 @@
 | `crates/ruy/src/error.rs` | `RuyError` enum for user-facing CLI/config errors (powered by `thiserror`). |
 | `crates/ruy/src/types.rs` | Core conversation data model: `Role`, `ContentBlock`, `Message`, `TokenUsage`, `ReasoningEffort`. |
 | `crates/ruy/src/cli.rs` | Hand-written `CliArgs::parse_from` (no `clap` dependency, keeping binary size tiny). |
-| `crates/ruy/src/config.rs` | `SecretString` (redacted `Debug`), `.env` parser, provider presets, and `Config::resolve`. |
+| `crates/ruy/src/config.rs` | `SecretString` (redacted `Debug`), `.env` parser, and `Config::resolve` (alias + fallback env var lookup). |
+| `crates/ruy/src/presets.rs` | All 11 built-in provider presets (`anthropic`, `openai`, `gemini`, `mistral`, `openrouter`, `deepseek`, `xai`, `gateway`/`vercel`/`vercel-pass`, `opencode`/`zen`, `opencode-go`, `ollama`). |
 
 ## How Data Flows on Startup
 

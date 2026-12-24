@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use crate::cli::CliArgs;
 use crate::error::RuyError;
+use crate::presets::{PRESETS, Preset};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct SecretString(String);
@@ -74,58 +75,6 @@ fn unquote(value: &str) -> &str {
     }
 }
 
-struct Preset {
-    name: &'static str,
-    kind: ProviderKind,
-    base_url: &'static str,
-    default_model: &'static str,
-    env_var: &'static str,
-    key_required: bool,
-}
-
-const PRESETS: &[Preset] = &[
-    Preset {
-        name: "anthropic",
-        kind: ProviderKind::Anthropic,
-        base_url: "https://api.anthropic.com",
-        default_model: "claude-sonnet-4-6",
-        env_var: "ANTHROPIC_API_KEY",
-        key_required: true,
-    },
-    Preset {
-        name: "openrouter",
-        kind: ProviderKind::OpenAiCompat,
-        base_url: "https://openrouter.ai/api/v1",
-        default_model: "anthropic/claude-sonnet-4",
-        env_var: "OPENROUTER_API_KEY",
-        key_required: true,
-    },
-    Preset {
-        name: "deepseek",
-        kind: ProviderKind::OpenAiCompat,
-        base_url: "https://api.deepseek.com/v1",
-        default_model: "deepseek-chat",
-        env_var: "DEEPSEEK_API_KEY",
-        key_required: true,
-    },
-    Preset {
-        name: "openai",
-        kind: ProviderKind::OpenAiCompat,
-        base_url: "https://api.openai.com/v1",
-        default_model: "gpt-4.1",
-        env_var: "OPENAI_API_KEY",
-        key_required: true,
-    },
-    Preset {
-        name: "ollama",
-        kind: ProviderKind::OpenAiCompat,
-        base_url: "http://localhost:11434/v1",
-        default_model: "qwen2.5-coder:14b",
-        env_var: "OLLAMA_API_KEY",
-        key_required: false,
-    },
-];
-
 impl Config {
     pub fn load(args: &CliArgs) -> Result<Self, RuyError> {
         let mut env = HashMap::new();
@@ -153,23 +102,26 @@ impl Config {
 
         let preset = match requested {
             Some(name) => {
-                let needle = name.trim().to_ascii_lowercase();
+                let needle = name.trim();
                 PRESETS
                     .iter()
-                    .find(|p| p.name == needle)
+                    .find(|p| {
+                        p.name.eq_ignore_ascii_case(needle)
+                            || p.aliases.iter().any(|a| a.eq_ignore_ascii_case(needle))
+                    })
                     .ok_or_else(|| RuyError::Config(format!("unknown provider '{name}'")))?
             }
             None => PRESETS
                 .iter()
-                .find(|p| p.key_required && has_non_empty(env, p.env_var))
+                .find(|p| p.key_required && preset_api_key(env, p).is_some())
                 .ok_or(RuyError::MissingApiKey {
                     provider: "anthropic",
                     env_var: "ANTHROPIC_API_KEY",
                 })?,
         };
 
-        let api_key = match env.get(preset.env_var).filter(|v| !v.trim().is_empty()) {
-            Some(key) => SecretString::new(key.trim()),
+        let api_key = match preset_api_key(env, preset) {
+            Some(key) => SecretString::new(key),
             None if !preset.key_required => SecretString::new("ollama"),
             None => {
                 return Err(RuyError::MissingApiKey {
@@ -201,8 +153,16 @@ impl Config {
     }
 }
 
-fn has_non_empty(env: &HashMap<String, String>, key: &str) -> bool {
-    env.get(key).is_some_and(|v| !v.trim().is_empty())
+fn lookup_env_value<'a>(env: &'a HashMap<String, String>, key: &str) -> Option<&'a str> {
+    env.get(key).map(|v| v.trim()).filter(|v| !v.is_empty())
+}
+
+fn preset_api_key<'a>(env: &'a HashMap<String, String>, preset: &Preset) -> Option<&'a str> {
+    lookup_env_value(env, preset.env_var).or_else(|| {
+        preset
+            .fallback_env_var
+            .and_then(|fb| lookup_env_value(env, fb))
+    })
 }
 
 #[cfg(test)]
