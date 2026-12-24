@@ -1,4 +1,4 @@
-# ruy v2 — System Map `[PROPOSED]`
+# ruy v2 — System Map
 
 A 3-minute mental model of `ruy` v2: an opinionated, single-binary Rust coding agent CLI built headless-first, with a full-screen TUI layered on top of the same event stream.
 
@@ -31,5 +31,6 @@ flowchart LR
 
 ## Related Docs
 - Statement of Intent: [../intent/ruy-v2.md](../intent/ruy-v2.md)
-- Quality Constraints: `../../CONSTRAINTS.md` *(Step 3)*
-- Specification: `docs/specs/ruy-v2.md` *(Step 4)*
+- Quality Constraints: [../../CONSTRAINTS.md](../../CONSTRAINTS.md)
+- Capability Map & Specs: [../../spec/capability-map.md](../../spec/capability-map.md)
+- Codebase Reading Guides: [../guide/README.md](../guide/README.md)

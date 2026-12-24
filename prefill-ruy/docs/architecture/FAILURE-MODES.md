@@ -1,4 +1,4 @@
-# Failure Modes & Recovery `[PROPOSED]`
+# Failure Modes & Recovery
 
 | Failure Trigger | Blast Radius | Detection | Handling | Recovery |
 | --- | --- | --- | --- | --- |

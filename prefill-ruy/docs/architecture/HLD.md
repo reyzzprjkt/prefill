@@ -1,4 +1,4 @@
-# High-Level Design (HLD) `[PROPOSED]`
+# High-Level Design (HLD)
 
 ## System Topology
 
