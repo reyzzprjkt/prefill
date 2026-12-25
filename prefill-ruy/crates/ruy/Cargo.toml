@@ -3,26 +3,21 @@ name = "ruy"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "A modular terminal coding agent harness in Rust"
-readme = "README.md"
+description = "An opinionated, lightweight terminal coding agent harness in Rust"
 repository = "https://github.com/sahil0x01/prefill"
-keywords = ["ai", "agent", "coding-agent", "tui", "cli"]
+readme = "../../README.md"
+keywords = ["ai", "agent", "cli", "coding-agent", "tui"]
 categories = ["command-line-utilities", "development-tools"]
 
-[features]
-default = ["tui"]
-tui = ["dep:ratatui", "dep:crossterm"]
-
 [dependencies]
-anyhow.workspace = true
-thiserror.workspace = true
-tokio.workspace = true
-futures.workspace = true
+crossterm.workspace = true
+libc.workspace = true
+ratatui.workspace = true
 reqwest.workspace = true
-eventsource-stream.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-async-trait.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
 
-ratatui = { workspace = true, optional = true }
-crossterm = { workspace = true, optional = true }
+[dev-dependencies]
+tempfile.workspace = true
