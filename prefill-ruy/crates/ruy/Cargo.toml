@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "An opinionated, lightweight terminal coding agent harness in Rust"
+repository = "https://github.com/sahil0x01/prefill"
+readme = "../../README.md"
+keywords = ["ai", "agent", "cli", "coding-agent", "tui"]
+categories = ["command-line-utilities", "development-tools"]
 
 [dependencies]
 crossterm.workspace = true
