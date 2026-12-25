@@ -40,7 +40,7 @@ impl Default for EngineConfig {
         Self {
             max_turns: 40,
             max_tokens: 8192,
-            reasoning: ReasoningEffort::Medium,
+            reasoning: ReasoningEffort::Low,
             permission_mode: PermissionMode::AutoApprove,
             context_limit_tokens: DEFAULT_CONTEXT_LIMIT,
         }
@@ -117,6 +117,7 @@ impl AgentEngine {
         let mut loop_detector = LoopDetector::new();
         let mut metrics = RunMetrics::default();
         let mut final_text = String::new();
+        let mut made_edit = false;
 
         while let Some(turn_num) = budget.next_turn() {
             if let Some((before_tokens, after_tokens)) =
@@ -175,6 +176,13 @@ impl AgentEngine {
                 return Ok(self.finish_run(final_text, metrics, event_tx).await);
             }
 
+            if tool_calls
+                .iter()
+                .any(|tc| matches!(tc.name.as_str(), "edit_file" | "write_file"))
+            {
+                made_edit = true;
+            }
+
             let batch = resolve_and_run_tools(
                 &self.tools,
                 &tool_calls,
@@ -187,7 +195,7 @@ impl AgentEngine {
             .await;
 
             let tool_errors = batch.outputs.iter().filter(|o| o.is_error).count() as u32;
-            let result_blocks = batch
+            let mut result_blocks: Vec<ContentBlock> = batch
                 .outputs
                 .into_iter()
                 .map(|o| ContentBlock::ToolResult {
@@ -196,6 +204,16 @@ impl AgentEngine {
                     is_error: o.is_error,
                 })
                 .collect();
+            if !made_edit
+                && !batch.cancelled
+                && !batch.doom_aborted
+                && (turn_num == 12 || turn_num == 20)
+                && let Some(ContentBlock::ToolResult { content, .. }) = result_blocks.last_mut()
+            {
+                content.push_str(&format!(
+                    "\n\n[note: You have spent {turn_num} turns exploring without editing. Apply your minimal fix with edit_file now, or finish if no edit is needed.]"
+                ));
+            }
             self.push_message(
                 Message {
                     role: Role::User,

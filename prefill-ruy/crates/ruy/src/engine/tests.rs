@@ -301,3 +301,49 @@ async fn cancel_during_running_bash_tool_stops_promptly_and_pairs_tool_result() 
         } if tool_use_id == "b1" && content == "cancelled by user"
     ));
 }
+
+fn has_nudge(messages: &[Message]) -> bool {
+    messages.iter().flat_map(|m| &m.content).any(|b| {
+        matches!(b, ContentBlock::ToolResult { content, .. } if content.contains("turns exploring without editing"))
+    })
+}
+
+async fn run_exploration_case(turns: usize, edit_first: bool) -> Vec<Message> {
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("a.txt"), "x\n").unwrap();
+    let script = (0..turns)
+        .map(|i| {
+            let (name, args) = if edit_first && i == 0 {
+                (
+                    "edit_file",
+                    json!({ "path": "a.txt", "old_str": "x", "new_str": "y" }),
+                )
+            } else {
+                ("list_dir", json!({}))
+            };
+            Ok(tool_turn(&format!("t{i}"), name, args))
+        })
+        .chain(std::iter::once(Ok(text_turn("done"))))
+        .collect();
+    let mut engine = AgentEngine::new(
+        Provider::Mock(MockProvider::new(script)),
+        ToolRunner::new(WorkspaceRoot::new(dir.path()).unwrap()),
+        dir.path(),
+        EngineConfig::default(),
+    );
+    let (tx, _) = mpsc::channel(16);
+    engine.run_prompt("explore", &tx).await.unwrap();
+    engine.messages().to_vec()
+}
+
+#[tokio::test]
+async fn exploration_nudge_fires_only_at_turn_12_without_edits() {
+    assert!(!has_nudge(&run_exploration_case(11, false).await));
+    assert!(!has_nudge(&run_exploration_case(12, true).await));
+    let nudged = run_exploration_case(12, false).await;
+    assert!(has_nudge(&nudged));
+    assert!(matches!(
+        nudged[nudged.len() - 2].content.last(),
+        Some(ContentBlock::ToolResult { content, .. }) if content.contains("12 turns exploring without editing")
+    ));
+}

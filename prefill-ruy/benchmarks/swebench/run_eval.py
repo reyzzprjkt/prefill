@@ -1033,6 +1033,11 @@ def main() -> int:
                 )
         finally:
             remove_tree(task_tmp)
+            subprocess.run(
+                ["docker", "rmi", "-f", image],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
 
     generate_report(args.report, tasks, harnesses, records, args.model)
     print(f"\nReport written to {args.report}")

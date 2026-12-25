@@ -87,7 +87,7 @@ Options:
                                          deepseek | xai | gateway | opencode | opencode-go | ollama)
       --model <NAME>           Model identifier
       --base-url <URL>         Custom OpenAI-compatible base URL
-      --reasoning <LEVEL>      Reasoning effort: off | low | medium | high (default: medium)
+      --reasoning <LEVEL>      Reasoning effort: off | low | medium | high (default: low)
       --max-turns <N>          Maximum agent turns (default: 40)
       --session <PATH>         Write JSONL session log to PATH
   -V, --version                Print version
@@ -141,7 +141,7 @@ mod tests {
         let args = CliArgs::parse_from(Vec::<String>::new()).unwrap();
         assert_eq!(args.prompt, None);
         assert!(!args.json);
-        assert_eq!(args.reasoning, ReasoningEffort::Medium);
+        assert_eq!(args.reasoning, ReasoningEffort::Low);
         assert_eq!(args.max_turns, DEFAULT_MAX_TURNS);
     }
 

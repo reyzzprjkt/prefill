@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub enum ReasoningEffort {
     Off,
-    Low,
     #[default]
+    Low,
     Medium,
     High,
 }
