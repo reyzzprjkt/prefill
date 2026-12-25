@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { format, bookKey, initial, merge, locate, progress, type Mark } from "./model.ts";
+import { format, bookKey, initial, merge, locate, progress, progressOrder, type Mark } from "./model.ts";
 import type { Item } from "../storage";
 const item: Item = { id: "file-id", source: "drive", version: 1, data: { type: "file", name: "Novel.EPUB", created: 0 } };
 const key = bookKey(item);
@@ -31,6 +31,18 @@ test("an unrelated progress update never resurrects a removed mark", () => {
   const merged = merge(remote, { ...base, page: 4, offset: 0.5 }, base);
   assert.equal(progress(merged), 45);
   assert.ok(merged.marks[0].deleted);
+});
+test("reading progress sorts highest first with title tie-breaker", () => {
+  const book = (title: string, patch: object) => ({ title, reading: { ...initial(key), ...patch } });
+  const sorted = [
+    book("Unopened", {}),
+    book("Beta", { page: 5, total: 10 }),
+    book("Finished", { finished: true, total: 10 }),
+    book("Alpha", { page: 5, total: 10 }),
+  ]
+    .sort(progressOrder)
+    .map((b) => b.title);
+  assert.deepEqual(sorted, ["Finished", "Alpha", "Beta", "Unopened"]);
 });
 test("text anchors follow unique passages and reject ambiguous matches", () => {
   const seg = { page: 0, start: 0, end: 4, quote: "tide" };
