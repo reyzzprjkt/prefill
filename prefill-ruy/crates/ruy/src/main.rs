@@ -2,6 +2,7 @@
 
 mod cli;
 mod config;
+mod config_store;
 mod engine;
 mod error;
 mod headless;
@@ -32,11 +33,16 @@ fn run() -> Result<ExitCode, RuyError> {
         return Ok(ExitCode::SUCCESS);
     }
 
-    let config = Config::load(&args)?;
     let code = if let Some(prompt) = &args.prompt {
+        let config = Config::load(&args)?;
         headless::run_headless(&args, &config, prompt)?
     } else {
-        tui::run_tui(&args, &config)?
+        let config = match Config::load(&args) {
+            Ok(cfg) => Some(cfg),
+            Err(RuyError::MissingApiKey { .. }) => None,
+            Err(err) => return Err(err),
+        };
+        tui::run_tui(&args, config.as_ref())?
     };
     Ok(ExitCode::from(code))
 }

@@ -52,7 +52,7 @@ pub enum PermissionMode {
 /// Classifies a tool call as read-only, write, or destructive.
 pub fn classify_tool(call: &ToolCall) -> RiskLevel {
     match call.name.as_str() {
-        "read_file" | "search" | "list_dir" => RiskLevel::ReadOnly,
+        "read_file" | "search" | "list_dir" | "web_search" | "web_fetch" => RiskLevel::ReadOnly,
         "write_file" | "edit_file" => RiskLevel::Write,
         "bash" => call
             .input
@@ -93,6 +93,16 @@ pub fn tool_preview(call: &ToolCall) -> String {
         "search" => call
             .input
             .get("pattern")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(""),
+        "web_search" => call
+            .input
+            .get("query")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(""),
+        "web_fetch" => call
+            .input
+            .get("url")
             .and_then(serde_json::Value::as_str)
             .unwrap_or(""),
         _ => {

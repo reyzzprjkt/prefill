@@ -1,60 +1,40 @@
 pub mod budget;
 pub mod compaction;
+mod loop_ctl;
 pub mod permissions;
 pub mod prompt;
 pub mod state;
 mod turn;
 
+use std::collections::VecDeque;
 use std::path::Path;
 use std::time::Instant;
 
 use tokio::sync::mpsc;
 
 use self::budget::{LoopDetector, TurnBudget};
-use self::compaction::DEFAULT_CONTEXT_LIMIT;
-use self::permissions::PermissionMode;
+pub use self::state::EngineConfig;
 use self::state::{AgentEvent, AgentState, RunSummary, UserCommand};
 use self::turn::{
-    StreamTurnOutcome, emit_state, extract_text, extract_tool_calls, resolve_and_run_tools,
-    stop_reason_label, stream_turn,
+    StreamTurnOutcome, TurnControl, consume_steers, drain_steers, emit_state, extract_text,
+    extract_tool_calls, resolve_and_run_tools, stop_reason_label, stream_turn,
 };
 use crate::error::RuyError;
 use crate::metrics::{RunMetrics, TurnMetrics};
 use crate::provider::{ChatRequest, Provider};
 use crate::session::{SessionRecord, SessionStore};
-use crate::tools::{ToolDefinition, ToolRunner, tool_definitions};
-use crate::types::{ContentBlock, Message, ReasoningEffort, Role};
-
-/// Runtime configuration for `AgentEngine`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EngineConfig {
-    pub max_turns: u32,
-    pub max_tokens: u32,
-    pub reasoning: ReasoningEffort,
-    pub permission_mode: PermissionMode,
-    pub context_limit_tokens: usize,
-}
-
-impl Default for EngineConfig {
-    fn default() -> Self {
-        Self {
-            max_turns: 40,
-            max_tokens: 8192,
-            reasoning: ReasoningEffort::Low,
-            permission_mode: PermissionMode::AutoApprove,
-            context_limit_tokens: DEFAULT_CONTEXT_LIMIT,
-        }
-    }
-}
+use crate::tools::{ToolDefinition, ToolRunner, tool_definitions_for};
+use crate::types::{ContentBlock, Message, Role};
 
 /// Core coding-agent execution loop decoupled from CLI and TUI frontends.
 pub struct AgentEngine {
-    provider: Provider,
+    provider: Option<Provider>,
     tools: ToolRunner,
     system_prompt: String,
     tool_defs: Vec<ToolDefinition>,
     config: EngineConfig,
     messages: Vec<Message>,
+    deferred_cmds: VecDeque<UserCommand>,
     session: Option<SessionStore>,
     state: AgentState,
 }
@@ -66,13 +46,24 @@ impl AgentEngine {
         workspace_root: &Path,
         config: EngineConfig,
     ) -> Self {
+        Self::with_optional_provider(Some(provider), tools, workspace_root, config)
+    }
+
+    pub fn with_optional_provider(
+        provider: Option<Provider>,
+        tools: ToolRunner,
+        workspace_root: &Path,
+        config: EngineConfig,
+    ) -> Self {
+        let tool_defs = tool_definitions_for(tools.has_web_search());
         Self {
             provider,
             tools,
             system_prompt: prompt::system_prompt(workspace_root),
-            tool_defs: tool_definitions(),
+            tool_defs,
             config,
             messages: Vec::new(),
+            deferred_cmds: VecDeque::new(),
             session: None,
             state: AgentState::Idle,
         }
@@ -110,6 +101,11 @@ impl AgentEngine {
         mut cmd_rx: Option<&mut mpsc::Receiver<UserCommand>>,
         event_tx: &mpsc::Sender<AgentEvent>,
     ) -> Result<RunSummary, RuyError> {
+        let Some(provider) = self.provider.clone() else {
+            let msg = "no provider configured; use /provider or /key to set up".to_string();
+            let _ = event_tx.send(AgentEvent::Error(msg.clone())).await;
+            return Err(RuyError::Config(msg));
+        };
         let user_msg = Message::user_text(prompt);
         self.push_message(user_msg, event_tx).await;
 
@@ -118,6 +114,7 @@ impl AgentEngine {
         let mut metrics = RunMetrics::default();
         let mut final_text = String::new();
         let mut made_edit = false;
+        let mut pending_steers: Vec<String> = Vec::new();
 
         while let Some(turn_num) = budget.next_turn() {
             if let Some((before_tokens, after_tokens)) =
@@ -143,19 +140,23 @@ impl AgentEngine {
                 max_tokens: self.config.max_tokens,
             };
 
-            let (response, ttft_ms) =
-                match stream_turn(&self.provider, req, &mut cmd_rx, event_tx).await {
-                    Ok(StreamTurnOutcome::Finished { response, ttft_ms }) => (response, ttft_ms),
-                    Ok(StreamTurnOutcome::Cancelled) => {
-                        metrics.stop_reason = "cancelled".to_string();
-                        return Ok(self.finish_run(final_text, metrics, event_tx).await);
-                    }
-                    Err(err) => {
-                        emit_state(&mut self.state, AgentState::Failed, event_tx).await;
-                        let _ = event_tx.send(AgentEvent::Error(err.to_string())).await;
-                        return Err(err);
-                    }
-                };
+            let mut ctrl = TurnControl {
+                cmd_rx: &mut cmd_rx,
+                pending_steers: &mut pending_steers,
+                deferred_cmds: &mut self.deferred_cmds,
+            };
+            let (response, ttft_ms) = match stream_turn(&provider, req, &mut ctrl, event_tx).await {
+                Ok(StreamTurnOutcome::Finished { response, ttft_ms }) => (response, ttft_ms),
+                Ok(StreamTurnOutcome::Cancelled) => {
+                    metrics.stop_reason = "cancelled".to_string();
+                    return Ok(self.finish_run(final_text, metrics, event_tx).await);
+                }
+                Err(err) => {
+                    emit_state(&mut self.state, AgentState::Failed, event_tx).await;
+                    let _ = event_tx.send(AgentEvent::Error(err.to_string())).await;
+                    return Err(err);
+                }
+            };
 
             let tool_calls = extract_tool_calls(&response.message);
             final_text = extract_text(&response.message);
@@ -171,8 +172,26 @@ impl AgentEngine {
                     duration_ms: turn_start.elapsed().as_millis() as u64,
                 };
                 metrics.record_turn(&turn_metrics);
-                metrics.stop_reason = stop_reason_label(response.stop_reason).to_string();
                 let _ = event_tx.send(AgentEvent::TurnFinished(turn_metrics)).await;
+                let mut ctrl = TurnControl {
+                    cmd_rx: &mut cmd_rx,
+                    pending_steers: &mut pending_steers,
+                    deferred_cmds: &mut self.deferred_cmds,
+                };
+                drain_steers(&mut ctrl);
+                if !pending_steers.is_empty() {
+                    let blocks = consume_steers(&mut pending_steers, event_tx).await;
+                    self.push_message(
+                        Message {
+                            role: Role::User,
+                            content: blocks,
+                        },
+                        event_tx,
+                    )
+                    .await;
+                    continue;
+                }
+                metrics.stop_reason = stop_reason_label(response.stop_reason).to_string();
                 return Ok(self.finish_run(final_text, metrics, event_tx).await);
             }
 
@@ -183,12 +202,17 @@ impl AgentEngine {
                 made_edit = true;
             }
 
+            let mut ctrl = TurnControl {
+                cmd_rx: &mut cmd_rx,
+                pending_steers: &mut pending_steers,
+                deferred_cmds: &mut self.deferred_cmds,
+            };
             let batch = resolve_and_run_tools(
                 &self.tools,
                 &tool_calls,
                 self.config.permission_mode,
                 &mut self.state,
-                &mut cmd_rx,
+                &mut ctrl,
                 event_tx,
                 &mut loop_detector,
             )
@@ -213,6 +237,15 @@ impl AgentEngine {
                 content.push_str(&format!(
                     "\n\n[note: You have spent {turn_num} turns exploring without editing. Apply your minimal fix with edit_file now, or finish if no edit is needed.]"
                 ));
+            }
+            if !batch.cancelled && !batch.doom_aborted {
+                let mut ctrl = TurnControl {
+                    cmd_rx: &mut cmd_rx,
+                    pending_steers: &mut pending_steers,
+                    deferred_cmds: &mut self.deferred_cmds,
+                };
+                drain_steers(&mut ctrl);
+                result_blocks.extend(consume_steers(&mut pending_steers, event_tx).await);
             }
             self.push_message(
                 Message {
@@ -247,21 +280,6 @@ impl AgentEngine {
 
         metrics.stop_reason = "max_turns".to_string();
         Ok(self.finish_run(final_text, metrics, event_tx).await)
-    }
-
-    /// Long-lived command loop serving interactive frontends (e.g. Phase 2 TUI).
-    pub async fn run_loop(
-        &mut self,
-        mut cmd_rx: mpsc::Receiver<UserCommand>,
-        event_tx: mpsc::Sender<AgentEvent>,
-    ) {
-        while let Some(cmd) = cmd_rx.recv().await {
-            if let UserCommand::Prompt(text) = cmd {
-                let _ = self
-                    .run_prompt_with_commands(&text, Some(&mut cmd_rx), &event_tx)
-                    .await;
-            }
-        }
     }
 
     async fn push_message(&mut self, message: Message, event_tx: &mpsc::Sender<AgentEvent>) {
@@ -302,5 +320,7 @@ impl AgentEngine {
     }
 }
 
+#[cfg(test)]
+mod steer_tests;
 #[cfg(test)]
 mod tests;

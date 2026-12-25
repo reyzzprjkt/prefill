@@ -8,6 +8,7 @@ use tokio::sync::mpsc;
 
 use crate::cli::CliArgs;
 use crate::config::Config;
+use crate::config_store::load_env_map;
 use crate::engine::permissions::PermissionMode;
 use crate::engine::state::{AgentEvent, RunSummary, UserCommand};
 use crate::engine::{AgentEngine, EngineConfig};
@@ -16,6 +17,7 @@ use crate::provider::Provider;
 use crate::session::{SessionRecord, SessionStore};
 use crate::tools::ToolRunner;
 use crate::tools::sandbox::WorkspaceRoot;
+use crate::tools::web::WebSearchConfig;
 use crate::types::TokenUsage;
 
 const EXIT_SIGINT: u8 = 130;
@@ -83,7 +85,8 @@ pub fn run_headless(args: &CliArgs, config: &Config, prompt: &str) -> Result<u8,
         let cwd = std::env::current_dir()
             .map_err(|err| RuyError::Config(format!("failed to read current directory: {err}")))?;
         let ws = WorkspaceRoot::new(&cwd).map_err(RuyError::Config)?;
-        let tools = ToolRunner::new(ws);
+        let web_cfg = WebSearchConfig::from_env_map(&load_env_map());
+        let tools = ToolRunner::new(ws).with_web_search(web_cfg);
         let provider = Provider::from_config(config)?;
         let engine_config = EngineConfig {
             max_turns: u32::try_from(args.max_turns).unwrap_or(u32::MAX),

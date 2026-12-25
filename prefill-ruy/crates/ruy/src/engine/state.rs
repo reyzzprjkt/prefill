@@ -1,8 +1,34 @@
 use serde::{Deserialize, Serialize};
 
-use crate::engine::permissions::RiskLevel;
+use crate::config::Config;
+use crate::engine::compaction::DEFAULT_CONTEXT_LIMIT;
+use crate::engine::permissions::{PermissionMode, RiskLevel};
 use crate::metrics::{RunMetrics, TurnMetrics};
 use crate::tools::ToolOutput;
+use crate::tools::web::WebSearchConfig;
+use crate::types::ReasoningEffort;
+
+/// Runtime configuration for `AgentEngine`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineConfig {
+    pub max_turns: u32,
+    pub max_tokens: u32,
+    pub reasoning: ReasoningEffort,
+    pub permission_mode: PermissionMode,
+    pub context_limit_tokens: usize,
+}
+
+impl Default for EngineConfig {
+    fn default() -> Self {
+        Self {
+            max_turns: 40,
+            max_tokens: 8192,
+            reasoning: ReasoningEffort::Low,
+            permission_mode: PermissionMode::AutoApprove,
+            context_limit_tokens: DEFAULT_CONTEXT_LIMIT,
+        }
+    }
+}
 
 /// Explicit lifecycle state of `AgentEngine`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,6 +47,7 @@ pub enum AgentState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UserCommand {
     Prompt(String),
+    Steer(String),
     Approve {
         tool_use_id: String,
     },
@@ -28,6 +55,11 @@ pub enum UserCommand {
         tool_use_id: String,
         reason: Option<String>,
     },
+    SetConfig(Box<Config>),
+    SetWebSearch(Option<WebSearchConfig>),
+    SetReasoning(ReasoningEffort),
+    Compact,
+    Clear,
     Cancel,
 }
 
@@ -60,6 +92,7 @@ pub enum AgentEvent {
         before_tokens: usize,
         after_tokens: usize,
     },
+    SteerApplied(String),
     Error(String),
     Done(RunSummary),
 }

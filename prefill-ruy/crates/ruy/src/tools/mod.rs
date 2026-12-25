@@ -4,12 +4,14 @@ pub mod files;
 pub mod sandbox;
 pub mod search;
 pub mod truncate;
+pub mod web;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::task::JoinSet;
 
 use self::sandbox::WorkspaceRoot;
+use self::web::WebSearchConfig;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolCall {
@@ -84,6 +86,15 @@ struct BashArgs {
     command: String,
     timeout_secs: Option<u64>,
 }
+#[derive(Deserialize)]
+struct WebSearchArgs {
+    query: String,
+    max_results: Option<usize>,
+}
+#[derive(Deserialize)]
+struct WebFetchArgs {
+    url: String,
+}
 
 fn def(
     name: &'static str,
@@ -103,11 +114,17 @@ fn def(
     }
 }
 
-/// Returns compact JSON schemas for all 6 built-in workspace tools.
+/// Returns compact JSON schemas for the 6 built-in workspace tools.
+#[cfg(test)]
 pub fn tool_definitions() -> Vec<ToolDefinition> {
+    tool_definitions_for(false)
+}
+
+/// Returns workspace tool schemas, appending `web_search` and `web_fetch` when enabled.
+pub fn tool_definitions_for(include_web: bool) -> Vec<ToolDefinition> {
     let s = json!({ "type": "string" });
     let i = json!({ "type": "integer" });
-    vec![
+    let mut defs = vec![
         def(
             "read_file",
             "Read a UTF-8 file with line numbers.",
@@ -151,23 +168,55 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
             }),
             &["command"],
         ),
-    ]
+    ];
+    if include_web {
+        defs.push(def(
+            "web_search",
+            "Search the live internet for docs, APIs, or current information.",
+            json!({ "query": s, "max_results": i }),
+            &["query"],
+        ));
+        defs.push(def(
+            "web_fetch",
+            "Fetch an http(s) URL and return readable plain text.",
+            json!({ "url": s }),
+            &["url"],
+        ));
+    }
+    defs
 }
 
 /// Returns `true` for side-effect-free tools that can run concurrently in batches.
 pub fn is_read_only(name: &str) -> bool {
-    matches!(name, "read_file" | "search" | "list_dir")
+    matches!(
+        name,
+        "read_file" | "search" | "list_dir" | "web_search" | "web_fetch"
+    )
 }
 
 /// Executes tool calls inside a sandboxed `WorkspaceRoot`.
 #[derive(Debug, Clone)]
 pub struct ToolRunner {
     ws: WorkspaceRoot,
+    web: Option<WebSearchConfig>,
 }
 
 impl ToolRunner {
     pub fn new(ws: WorkspaceRoot) -> Self {
-        Self { ws }
+        Self { ws, web: None }
+    }
+
+    pub fn with_web_search(mut self, web: Option<WebSearchConfig>) -> Self {
+        self.web = web;
+        self
+    }
+
+    pub fn set_web_search(&mut self, web: Option<WebSearchConfig>) {
+        self.web = web;
+    }
+
+    pub fn has_web_search(&self) -> bool {
+        self.web.is_some()
     }
 
     /// Executes a single tool call, turning all errors into `ToolOutput { is_error: true }`.
@@ -198,6 +247,19 @@ impl ToolRunner {
                 .and_then(|a| search::list_dir(&self.ws, a.path.as_deref(), a.depth)),
             "bash" => match parse_args::<BashArgs>(call, "{command, timeout_secs?}") {
                 Ok(a) => bash::run_bash(&self.ws, &a.command, a.timeout_secs).await,
+                Err(msg) => Err(msg),
+            },
+            "web_search" => match &self.web {
+                Some(cfg) => match parse_args::<WebSearchArgs>(call, "{query, max_results?}") {
+                    Ok(a) => web::web_search(cfg, &a.query, a.max_results).await,
+                    Err(msg) => Err(msg),
+                },
+                None => {
+                    Err("web_search is not configured; set a search API key via /web or env".into())
+                }
+            },
+            "web_fetch" => match parse_args::<WebFetchArgs>(call, "{url}") {
+                Ok(a) => web::web_fetch(&a.url).await,
                 Err(msg) => Err(msg),
             },
             other => Err(format!(
@@ -265,84 +327,4 @@ fn parse_args<T: for<'de> Deserialize<'de>>(call: &ToolCall, hint: &str) -> Resu
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::{Value, json};
-    use tempfile::tempdir;
-
-    use super::{ToolCall, ToolRunner, is_read_only, tool_definitions};
-    use crate::tools::sandbox::WorkspaceRoot;
-
-    fn tc(id: &str, name: &str, input: Value) -> ToolCall {
-        ToolCall {
-            id: id.into(),
-            name: name.into(),
-            input,
-        }
-    }
-
-    #[test]
-    fn tool_definitions_are_compact() {
-        let defs = tool_definitions();
-        let serialized = serde_json::to_string(&defs).unwrap();
-        assert!(
-            defs.len() == 6 && serialized.len() <= 1800,
-            "{}B",
-            serialized.len()
-        );
-        assert!(
-            ["read_file", "search", "list_dir"]
-                .into_iter()
-                .all(is_read_only)
-        );
-        assert!(
-            ["write_file", "edit_file", "bash"]
-                .into_iter()
-                .all(|n| !is_read_only(n))
-        );
-    }
-
-    #[tokio::test]
-    async fn invalid_tool_name_and_malformed_args_return_errors() {
-        let dir = tempdir().unwrap();
-        let runner = ToolRunner::new(WorkspaceRoot::new(dir.path()).unwrap());
-
-        let unknown = runner.execute_one(&tc("c1", "nope", json!({}))).await;
-        assert!(unknown.is_error && unknown.content.contains("unknown tool"));
-
-        let bad_args = runner
-            .execute_one(&tc("c2", "read_file", json!({ "wrong": 123 })))
-            .await;
-        assert!(bad_args.is_error);
-        assert!(
-            bad_args
-                .content
-                .contains("expected {path, offset?, limit?}")
-        );
-    }
-
-    #[tokio::test]
-    async fn batch_preserves_order_and_serializes_mutations() {
-        let dir = tempdir().unwrap();
-        std::fs::write(dir.path().join("a.txt"), "before-a").unwrap();
-        std::fs::write(dir.path().join("b.txt"), "before-b").unwrap();
-
-        let runner = ToolRunner::new(WorkspaceRoot::new(dir.path()).unwrap());
-        let calls = vec![
-            tc("r1", "read_file", json!({ "path": "a.txt" })),
-            tc("r2", "read_file", json!({ "path": "b.txt" })),
-            tc(
-                "w1",
-                "write_file",
-                json!({ "path": "a.txt", "content": "after-a" }),
-            ),
-            tc("r3", "read_file", json!({ "path": "a.txt" })),
-        ];
-
-        let out = runner.execute_batch(&calls).await;
-        assert_eq!(out.len(), 4);
-        assert!(out[0].tool_use_id == "r1" && out[0].content.contains("before-a"));
-        assert!(out[1].tool_use_id == "r2" && out[1].content.contains("before-b"));
-        assert!(out[2].tool_use_id == "w1" && !out[2].is_error);
-        assert!(out[3].tool_use_id == "r3" && out[3].content.contains("after-a"));
-    }
-}
+mod tests;

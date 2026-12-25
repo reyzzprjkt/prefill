@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use crate::engine::permissions::RiskLevel;
 use crate::engine::state::{AgentEvent, AgentState};
 use crate::tui::app::{AppState, FeedItem, PendingApproval};
@@ -13,7 +15,10 @@ impl AppState {
                 self.agent_state = state;
                 if state == AgentState::Idle {
                     self.pending_approval = None;
+                    self.run_started_at = None;
                     self.flush_streaming();
+                } else if self.run_started_at.is_none() {
+                    self.run_started_at = Some(Instant::now());
                 }
             }
             AgentEvent::TextDelta(delta) => {
@@ -29,6 +34,8 @@ impl AppState {
                     done: false,
                     is_error: false,
                     preview: String::new(),
+                    started_at: Some(Instant::now()),
+                    duration_ms: None,
                 });
             }
             AgentEvent::ApprovalRequired {
@@ -52,12 +59,18 @@ impl AppState {
                 after_tokens,
             } => {
                 self.feed.push(FeedItem::System(format!(
-                    "context compacted: {before_tokens} -> {after_tokens} tok"
+                    "context compacted: {before_tokens} → {after_tokens} tok"
                 )));
+            }
+            AgentEvent::SteerApplied(msg) => {
+                self.flush_streaming();
+                self.pending_steers = self.pending_steers.saturating_sub(1);
+                self.feed.push(FeedItem::Steer(msg));
             }
             AgentEvent::Error(msg) => {
                 self.flush_streaming();
                 self.pending_approval = None;
+                self.run_started_at = None;
                 self.feed.push(FeedItem::System(format!("error: {msg}")));
                 if self.agent_state == AgentState::Failed {
                     self.agent_state = AgentState::Idle;
@@ -66,7 +79,10 @@ impl AppState {
             AgentEvent::Done(summary) => {
                 self.flush_streaming();
                 self.pending_approval = None;
+                self.pending_steers = 0;
+                self.run_started_at = None;
                 self.agent_state = AgentState::Idle;
+                self.last_run_cancelled = summary.metrics.stop_reason == "cancelled";
                 if !self.saw_turn_metrics {
                     let m = summary.metrics;
                     self.add_metrics(m.total_usage, m.tool_calls, m.tool_errors);
@@ -101,11 +117,16 @@ impl AppState {
             done,
             is_error: err,
             preview,
+            started_at,
+            duration_ms,
             ..
         }) = self.find_tool_mut(&id)
         {
             *done = true;
             *err = is_error;
+            if let Some(start) = started_at.take() {
+                *duration_ms = Some(start.elapsed().as_millis() as u64);
+            }
             if preview.is_empty() {
                 *preview = short;
             }
@@ -116,6 +137,8 @@ impl AppState {
                 done: true,
                 is_error,
                 preview: short,
+                started_at: None,
+                duration_ms: None,
             });
         }
     }

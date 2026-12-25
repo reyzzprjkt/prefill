@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::time::Instant;
 
 use tokio::sync::mpsc;
@@ -9,6 +10,12 @@ use crate::error::RuyError;
 use crate::provider::{ChatRequest, ChatResponse, Provider, StopReason, StreamEvent};
 use crate::tools::{ToolCall, ToolOutput, ToolRunner};
 use crate::types::{ContentBlock, Message};
+
+pub(super) struct TurnControl<'a, 'b> {
+    pub cmd_rx: &'a mut Option<&'b mut mpsc::Receiver<UserCommand>>,
+    pub pending_steers: &'a mut Vec<String>,
+    pub deferred_cmds: &'a mut VecDeque<UserCommand>,
+}
 
 pub(super) enum StreamTurnOutcome {
     Finished {
@@ -38,7 +45,7 @@ pub(super) async fn emit_state(
 pub(super) async fn stream_turn(
     provider: &Provider,
     req: ChatRequest,
-    cmd_rx: &mut Option<&mut mpsc::Receiver<UserCommand>>,
+    ctrl: &mut TurnControl<'_, '_>,
     event_tx: &mpsc::Sender<AgentEvent>,
 ) -> Result<StreamTurnOutcome, RuyError> {
     let (stream_tx, mut stream_rx) = mpsc::channel::<StreamEvent>(64);
@@ -58,10 +65,17 @@ pub(super) async fn stream_turn(
                     None => break,
                 }
             }
-            maybe_cmd = recv_command(cmd_rx) => {
-                if matches!(maybe_cmd, Some(UserCommand::Cancel)) {
-                    handle.abort();
-                    return Ok(StreamTurnOutcome::Cancelled);
+            maybe_cmd = recv_command(ctrl.cmd_rx) => {
+                match maybe_cmd {
+                    Some(UserCommand::Cancel) => {
+                        handle.abort();
+                        return Ok(StreamTurnOutcome::Cancelled);
+                    }
+                    Some(UserCommand::Steer(msg)) if !msg.trim().is_empty() => {
+                        ctrl.pending_steers.push(msg);
+                    }
+                    Some(other) => ctrl.deferred_cmds.push_back(other),
+                    None => {}
                 }
             }
         }
@@ -106,17 +120,31 @@ async fn recv_command(
     }
 }
 
-async fn wait_for_cancel(cmd_rx: &mut Option<&mut mpsc::Receiver<UserCommand>>) {
-    let Some(rx) = cmd_rx.as_mut() else {
+async fn wait_for_cancel(ctrl: &mut TurnControl<'_, '_>) {
+    let Some(rx) = ctrl.cmd_rx.as_mut() else {
         std::future::pending::<()>().await;
         return;
     };
     while let Some(cmd) = rx.recv().await {
-        if matches!(cmd, UserCommand::Cancel) {
-            return;
+        match cmd {
+            UserCommand::Cancel => return,
+            UserCommand::Steer(msg) if !msg.trim().is_empty() => ctrl.pending_steers.push(msg),
+            other => ctrl.deferred_cmds.push_back(other),
         }
     }
     std::future::pending::<()>().await;
+}
+
+pub(super) fn drain_steers(ctrl: &mut TurnControl<'_, '_>) {
+    let Some(rx) = ctrl.cmd_rx.as_mut() else {
+        return;
+    };
+    while let Ok(cmd) = rx.try_recv() {
+        match cmd {
+            UserCommand::Steer(msg) if !msg.trim().is_empty() => ctrl.pending_steers.push(msg),
+            other => ctrl.deferred_cmds.push_back(other),
+        }
+    }
 }
 
 pub(super) async fn resolve_and_run_tools(
@@ -124,7 +152,7 @@ pub(super) async fn resolve_and_run_tools(
     calls: &[ToolCall],
     mode: PermissionMode,
     state: &mut AgentState,
-    cmd_rx: &mut Option<&mut mpsc::Receiver<UserCommand>>,
+    ctrl: &mut TurnControl<'_, '_>,
     event_tx: &mpsc::Sender<AgentEvent>,
     loop_detector: &mut LoopDetector,
 ) -> ToolBatchOutcome {
@@ -155,7 +183,7 @@ pub(super) async fn resolve_and_run_tools(
             })
             .await;
 
-        match wait_for_approval(&call.id, cmd_rx).await {
+        match wait_for_approval(&call.id, ctrl).await {
             ApprovalDecision::Approve => {
                 approved_indices.push(idx);
                 approved_calls.push(call.clone());
@@ -174,7 +202,7 @@ pub(super) async fn resolve_and_run_tools(
         emit_state(state, AgentState::RunningTools, event_tx).await;
         let batch_result = tokio::select! {
             outputs = tools.execute_batch(&approved_calls) => Some(outputs),
-            _ = wait_for_cancel(cmd_rx) => None,
+            _ = wait_for_cancel(ctrl) => None,
         };
         match batch_result {
             Some(batch_outputs) => {
@@ -237,11 +265,8 @@ enum ApprovalDecision {
     Cancel,
 }
 
-async fn wait_for_approval(
-    tool_use_id: &str,
-    cmd_rx: &mut Option<&mut mpsc::Receiver<UserCommand>>,
-) -> ApprovalDecision {
-    let Some(rx) = cmd_rx.as_mut() else {
+async fn wait_for_approval(tool_use_id: &str, ctrl: &mut TurnControl<'_, '_>) -> ApprovalDecision {
+    let Some(rx) = ctrl.cmd_rx.as_mut() else {
         return ApprovalDecision::Deny(
             "tool call denied: approval channel unavailable".to_string(),
         );
@@ -261,11 +286,26 @@ async fn wait_for_approval(
                 };
                 return ApprovalDecision::Deny(msg);
             }
+            UserCommand::Steer(msg) if !msg.trim().is_empty() => ctrl.pending_steers.push(msg),
             UserCommand::Cancel => return ApprovalDecision::Cancel,
-            _ => {}
+            other => ctrl.deferred_cmds.push_back(other),
         }
     }
     ApprovalDecision::Deny("tool call denied: approval channel closed".to_string())
+}
+
+pub(super) async fn consume_steers(
+    pending: &mut Vec<String>,
+    event_tx: &mpsc::Sender<AgentEvent>,
+) -> Vec<ContentBlock> {
+    let mut blocks = Vec::with_capacity(pending.len());
+    for steer in pending.drain(..) {
+        let _ = event_tx.send(AgentEvent::SteerApplied(steer.clone())).await;
+        blocks.push(ContentBlock::Text {
+            text: format!("[User steering]: {steer}"),
+        });
+    }
+    blocks
 }
 
 pub(super) fn extract_tool_calls(message: &Message) -> Vec<ToolCall> {
